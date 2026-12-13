@@ -5,7 +5,7 @@
 > The plan below is kept as originally written.
 
 **What I'm building:** a thread page where people post and reply at any depth, a moderation queue, and live
-updates, on Django + SQLite with a plain JS frontend.
+updates, on Django + SQLite (PostgreSQL in production) with a plain JS frontend.
 
 **Approach**
 - Data model: one `Comment` table with a `parent` foreign key (adjacency list). Rows are never hard-deleted.
