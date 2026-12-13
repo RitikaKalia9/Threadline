@@ -55,6 +55,13 @@ def csrf_failure(request, reason=""):
 
 
 def client_ip(request):
+    """Real client IP. Behind N trusted proxies, take the Nth entry from the right of X-Forwarded-For
+    (entries further left can be forged by the client). With NUM_PROXIES=0 use the socket address."""
+    n = settings.NUM_PROXIES
+    if n > 0:
+        parts = [p.strip() for p in request.META.get("HTTP_X_FORWARDED_FOR", "").split(",") if p.strip()]
+        if len(parts) >= n:
+            return parts[-n]
     return request.META.get("REMOTE_ADDR", "")
 
 
