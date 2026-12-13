@@ -15,6 +15,7 @@ import urllib.request
 
 from django.conf import settings
 from django.db import connection
+from django.utils import timezone
 
 from .models import Comment, Event, Report
 
@@ -102,7 +103,9 @@ def apply_result(comment_id, result):
     return flagged
 
 
-def run_check(comment_id, attempts=2):
+def run_check(comment_id, attempts=None):
+    """Ask the AI up to AI_MAX_ATTEMPTS times, waiting 1 s, 2 s, 4 s... (AI_BACKOFF_SECONDS doubling) between tries."""
+    attempts = attempts or settings.AI_MAX_ATTEMPTS
     c = Comment.objects.get(id=comment_id)
     for i in range(attempts):
         try:
@@ -112,7 +115,8 @@ def run_check(comment_id, attempts=2):
         except Exception as e:
             # Printed to the server console so a bad key / model / network problem is visible, not silent.
             print(f"[moderation] AI check failed for comment {comment_id} (attempt {i + 1}): {type(e).__name__}: {e}", flush=True)
-            time.sleep(1)
+            if i < attempts - 1:
+                time.sleep(settings.AI_BACKOFF_SECONDS * 2 ** i)
     # The AI is down. Still catch the obvious cases with the keyword filter so abuse doesn't slip through.
     result = heuristic_check(c.body)
     result["source"] = "filter"
@@ -123,9 +127,14 @@ def run_check(comment_id, attempts=2):
     return False
 
 
+# At most AI_MAX_CONCURRENCY checks talk to the AI at once; the rest wait their turn (protects the API rate limit).
+_slots = threading.BoundedSemaphore(settings.AI_MAX_CONCURRENCY)
+
+
 def _worker(comment_id, is_thread):
     try:
-        run_check(comment_id)
+        with _slots:
+            run_check(comment_id)
     finally:
         if is_thread:
             connection.close()
@@ -136,3 +145,30 @@ def schedule_check(comment_id):
         threading.Thread(target=_worker, args=(comment_id, True), daemon=True).start()
     else:
         _worker(comment_id, False)
+
+
+def recheck_stale(limit=50):
+    """Re-check comments the AI never finished: `unchecked` (it failed) or `pending` for over 2 minutes
+    (the server restarted mid-check). Returns how many were checked."""
+    cutoff = timezone.now() - timezone.timedelta(minutes=2)
+    qs = Comment.objects.filter(ai_status="unchecked") | Comment.objects.filter(ai_status="pending", created_at__lt=cutoff)
+    ids = list(qs.order_by("id").values_list("id", flat=True)[:limit])
+    for cid in ids:
+        with _slots:
+            run_check(cid)
+    return len(ids)
+
+
+def start_startup_recheck(delay=10):
+    """Called once when the web server starts: after a short delay, finish checks a restart interrupted."""
+    def _run():
+        try:
+            time.sleep(delay)
+            n = recheck_stale()
+            if n:
+                print(f"[moderation] startup recheck: {n} comments", flush=True)
+        except Exception as e:      # e.g. tables not created yet on a fresh database: never crash the server
+            print(f"[moderation] startup recheck skipped: {type(e).__name__}: {e}", flush=True)
+        finally:
+            connection.close()
+    threading.Thread(target=_run, daemon=True).start()
