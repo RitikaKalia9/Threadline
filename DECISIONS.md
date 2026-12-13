@@ -154,14 +154,14 @@ and the stream polls the database every second: simple and correct, slightly was
 flowchart TD
     N["Comment saved and shown"] --> BG["Check runs in a background thread<br/>(posting is never slowed down)"]
     BG --> P{"Groq key set?"}
-    P -- yes --> G["Ask Groq (8 s timeout, 2 attempts)<br/>JSON: category, confidence, reason"]
+    P -- yes --> G["Ask Groq (8 s timeout, 3 attempts, 1 s then 2 s backoff)<br/>JSON: category, confidence, reason"]
     P -- no --> K["Keyword filter"]
     G -- "ok" --> T
     G -- "fails or returns junk" --> ERR["print the error to the server log"] --> K
     K --> T{"not 'ok' and<br/>confidence ≥ 0.7?"}
     T -- yes --> H["HIDE until a moderator acts<br/>status = pending_review<br/>Report goes into the queue"]
     T -- no --> OK["stays visible"]
-    K -. "AI down and nothing found" .-> UN["fail open: stays visible,<br/>ai_status = unchecked<br/>retry with recheck_unchecked"]
+    K -. "AI down and nothing found" .-> UN["fail open: stays visible,<br/>ai_status = unchecked<br/>retried at server start<br/>and with recheck_unchecked"]
     H --> MOD{"Moderator"}
     MOD -- Approve --> VIS["visible again, not re-flagged"]
     MOD -- Remove --> REM["removed (decision 1)"]
@@ -184,7 +184,10 @@ User reports do **not** hide a comment (anyone could mass-report to silence some
 **Slow or failing check:** the check runs *after* the comment is saved, so posting is never slowed. If the AI is down, a
 **keyword filter** still runs as a safety net, so obvious abuse is hidden anyway (labelled "Keyword filter", never "AI
 flag"). If that finds nothing, **the comment stays visible** (fail open) and is marked `unchecked`;
-`python manage.py recheck_unchecked` retries later. I chose fail open because an AI outage shouldn't stop all discussion;
+it is retried automatically a few seconds after the server next starts, and on demand with
+`python manage.py recheck_unchecked`. Each check tries up to 3 times with a growing wait (1 s, then 2 s), and at most 3
+checks talk to Groq at once so a burst of comments can't exhaust the free rate limit. Comments still `pending` after a
+restart are picked up by the same startup re-check. I chose fail open because an AI outage shouldn't stop all discussion;
 the risk is spam being briefly visible. A stricter product could hold new comments instead.
 The error is printed to the server log (a retired model name once failed silently, which is why).
 
