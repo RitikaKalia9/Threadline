@@ -7,7 +7,7 @@
   <img alt="Django" src="https://img.shields.io/badge/Django-4.2%2B-0C4B33?logo=django&logoColor=white">
   <img alt="Live updates" src="https://img.shields.io/badge/live%20updates-SSE-8b7bff">
   <img alt="AI check" src="https://img.shields.io/badge/AI%20check-Groq-f55036">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-23%20passing-34d399">
+  <a href="https://github.com/RitikaKalia9/Threadline/actions/workflows/tests.yml"><img alt="tests" src="https://github.com/RitikaKalia9/Threadline/actions/workflows/tests.yml/badge.svg"></a>
 </p>
 
 **Live demo:** <https://threadline-ynzl.onrender.com>
@@ -46,6 +46,11 @@ Open <http://127.0.0.1:8000> and log in:
 |---|---|---|
 | `demo_user` | `demo-pass-123` | regular user |
 | `demo_mod` | `demo-pass-123` | moderator |
+
+**On the live site** (<https://threadline-ynzl.onrender.com>) there are no preset demo accounts, so:
+
+- Moderator demo: username `nidhi`, password `niddhi@abcd`
+- Regular user: sign up with any username
 
 Open a second browser (or a private window) with the other account to watch live updates. This replaces the brief's
 "viewing as" switch: roles come from the server, see [DECISIONS.md](DECISIONS.md#5-accounts-roles-and-the-viewing-as-switch).
@@ -263,7 +268,7 @@ discussion_board/
   server. `seed_demo` gives reviewers instant accounts.
 - **Single process:** presence is kept in memory, and the login and sign-up counters use Django's cache. With several
   processes use Redis. Run the default threaded `runserver`; each open viewer holds one thread for the stream.
-- **Behind a proxy**, `REMOTE_ADDR` is the proxy's address; pass the real client IP before relying on the IP limits.
+- **Behind a proxy**, set `NUM_PROXIES` to the number of proxies in front of the app. The client IP is then taken from the right of `X-Forwarded-For` (the left side can be forged). With `NUM_PROXIES=0` the socket address is used.
 - **Not built:** password reset by email, email verification or a CAPTCHA, purging old deleted comments after N days,
   pruning the `Event` table.
 - **Database:** SQLite locally; the deployed site uses PostgreSQL (Neon) through `DATABASE_URL`.
@@ -285,7 +290,3 @@ Set these environment variables in Render:
 - Create an admin with `python manage.py createsuperuser` using the same `DATABASE_URL`.
 - `seed_demo` refuses to run when `DEBUG=0`.
 - The free Render instance sleeps after about 15 minutes idle, so the first request afterwards is slow.
-
-### Try it
-- Moderator demo: username `nidhi`, password `niddhi@abcd`
-- Regular user: sign up on the site with any username
