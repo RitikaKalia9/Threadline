@@ -1,4 +1,5 @@
 import json
+import time
 from unittest import mock
 
 from django.contrib.auth.models import Group, User
@@ -84,6 +85,56 @@ class BoardTests(TestCase):
             cid = post(self.alice, "you stupid idiot").json()["comment"]["id"]
         self.assertEqual(Comment.objects.get(id=cid).status, "pending_review")
         self.assertEqual(Report.objects.get().source, "filter")
+
+
+@override_settings(AI_CHECK_ASYNC=False, GROQ_API_KEY="")
+class AiReliabilityTests(TestCase):
+    def setUp(self):
+        self.alice = make_client("alice")
+
+    def test_three_attempts_with_growing_wait(self):
+        with mock.patch("board.ai.check_comment", side_effect=TimeoutError) as chk, \
+                mock.patch("board.ai.time.sleep") as sleep:
+            post(self.alice, "hello")
+        self.assertEqual(chk.call_count, 3)
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [1, 2])   # waits between tries only
+
+    def test_second_try_can_succeed(self):
+        good = {"category": "ok", "confidence": 0.9, "reason": "", "source": "filter"}
+        with mock.patch("board.ai.check_comment", side_effect=[TimeoutError, good]), mock.patch("board.ai.time.sleep"):
+            cid = post(self.alice, "hello").json()["comment"]["id"]
+        self.assertEqual(Comment.objects.get(id=cid).ai_status, "checked")
+
+    def test_recheck_stale_finishes_interrupted_checks(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from board import ai
+        failed = Comment.objects.create(thread="t", author="alice", body="hello", ai_status="unchecked")
+        old = Comment.objects.create(thread="t", author="alice", body="you stupid idiot", ai_status="pending")
+        Comment.objects.filter(id=old.id).update(created_at=timezone.now() - timedelta(minutes=10))
+        fresh = Comment.objects.create(thread="t", author="alice", body="just posted", ai_status="pending")
+        self.assertEqual(ai.recheck_stale(), 2)                      # `fresh` may still be in flight: left alone
+        self.assertEqual(Comment.objects.get(id=failed.id).ai_status, "checked")
+        self.assertEqual(Comment.objects.get(id=old.id).status, "pending_review")
+        self.assertEqual(Comment.objects.get(id=fresh.id).ai_status, "pending")
+
+    def test_concurrency_is_capped(self):
+        import threading
+        from board import ai
+        running, peak, lock = [0], [0], threading.Lock()
+
+        def slow(_id):
+            with lock:
+                running[0] += 1
+                peak[0] = max(peak[0], running[0])
+            time.sleep(0.05)
+            with lock:
+                running[0] -= 1
+        with mock.patch("board.ai.run_check", side_effect=slow):
+            ts = [threading.Thread(target=ai._worker, args=(i, False)) for i in range(10)]
+            [t.start() for t in ts]
+            [t.join() for t in ts]
+        self.assertLessEqual(peak[0], 3)
 
 
 @override_settings(AI_CHECK_ASYNC=False, GROQ_API_KEY="test-key")
