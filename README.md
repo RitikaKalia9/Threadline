@@ -10,6 +10,11 @@
   <img alt="Tests" src="https://img.shields.io/badge/tests-23%20passing-34d399">
 </p>
 
+**Live demo:** <https://threadline-ynzl.onrender.com>
+*(Free hosting: the first load after it has been idle can take about a minute.)*
+
+**Tech stack:** Python · Django · PostgreSQL (Neon) · Vanilla JS · Server-Sent Events · Groq LLM API · Gunicorn · WhiteNoise · Render
+
 **Threadline** is a small discussion board: people post and reply at any depth, a moderator reviews flagged and
 reported comments, and everything shows up live for other viewers without a refresh. A Groq-hosted LLM checks every
 new comment for spam and abuse.
@@ -20,13 +25,11 @@ new comment for spam and abuse.
 </p>
 
 ## Contents
-[Quick start](#quick-start) · [How it works](#how-it-works) · [Features](#features) · [Roles and admin](#roles-and-admin) · [AI check](#ai-check-with-groq) · [Deleting and evidence](#deleting-and-evidence) · [Configuration](#configuration) · [Tests](#tests) · [Project layout](#project-layout) · [Assumptions and limits](#assumptions-and-honest-limits) · [Deploying](#deploying-for-real)
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Features](#features) · [Roles and admin](#roles-and-admin) · [AI check](#ai-check-with-groq) · [Deleting and evidence](#deleting-and-evidence) · [Configuration](#configuration) · [Tests](#tests) · [Project layout](#project-layout) · [Assumptions and limits](#assumptions-and-honest-limits) · [Deploying](#deploying)
 
 ---
 
 ## Quick start
-
-> **Windows shortcut:** double-click `run.bat`. It creates the virtual environment, installs Django, migrates, adds the demo accounts and starts the site.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
@@ -62,24 +65,6 @@ Make your own admin with `python manage.py createsuperuser`, then use <http://12
 6. Upvote someone else's comment (you can't upvote your own).
 </details>
 
-<details>
-<summary><b>What <code>run.bat</code> does</b></summary>
-
-```bat
-@echo off
-cd /d "%~dp0"
-if not exist .venv ( python -m venv .venv )
-call .venv\Scripts\activate
-pip install -r requirements.txt -q
-if not exist .env copy .env.example .env
-python manage.py migrate
-python manage.py seed_demo
-echo Open http://127.0.0.1:8000   (demo_mod / demo-pass-123  or  demo_user / demo-pass-123)
-python manage.py runserver
-pause
-```
-</details>
-
 ---
 
 ## How it works
@@ -87,7 +72,7 @@ pause
 ```mermaid
 flowchart LR
     UI["Browser<br/>thread + moderation views"] -- "fetch + CSRF token" --> API["JSON API<br/>sessions + CSRF"]
-    API <--> DB[("SQLite<br/>Comment · Report · Event<br/>Vote · User")]
+    API <--> DB[("Database<br/>Comment · Report · Event<br/>Vote · User")]
     API -- "after saving a comment" --> AI["AI check<br/>(background thread)"]
     AI -- "classify" --> GROQ["Groq LLM"]
     AI -- "if flagged: Report + Event" --> DB
@@ -263,6 +248,8 @@ discussion_board/
 │   ├── templates/       index.html (login, thread and moderation screens)
 │   └── tests.py
 ├── config/settings.py   every tunable number and the security settings
+├── config/wsgi.py       entry point used by gunicorn
+├── render.yaml          Render deployment blueprint
 ├── docs/                banner and demo GIF used by this README
 ├── PLAN.md              the plan written before coding
 └── DECISIONS.md         the calls I made and why
@@ -279,10 +266,22 @@ discussion_board/
 - **Behind a proxy**, `REMOTE_ADDR` is the proxy's address; pass the real client IP before relying on the IP limits.
 - **Not built:** password reset by email, email verification or a CAPTCHA, purging old deleted comments after N days,
   pruning the `Event` table.
-- **SQLite** is fine for a demo; use Postgres for anything real.
+- **Database:** SQLite locally; the deployed site uses PostgreSQL (Neon) through `DATABASE_URL`.
 
-## Deploying for real
+## Deploying
 
-Set `DEBUG=0`, a long random `SECRET_KEY`, `ALLOWED_HOSTS=yourdomain.com` and
-`CSRF_TRUSTED_ORIGINS=https://yourdomain.com` in the environment, and serve over HTTPS (cookies become Secure-only).
-Run `collectstatic` and serve static files from your host or WhiteNoise. `seed_demo` refuses to run when `DEBUG=0`.
+Deployed on Render (free web service) with a Neon PostgreSQL database; `render.yaml` defines the service.
+Set these environment variables in Render:
+
+| Variable | Value |
+|---|---|
+| `DATABASE_URL` | Neon connection string |
+| `GROQ_API_KEY` | your Groq key (optional; without it the keyword filter is used) |
+| `CSRF_TRUSTED_ORIGINS` | `https://your-app.onrender.com` |
+| `DEBUG`, `SECRET_KEY`, `ALLOWED_HOSTS`, `NUM_PROXIES` | set by `render.yaml` |
+
+- Run **one** gunicorn worker (`--workers 1`): presence and the login counters live in process memory.
+- `NUM_PROXIES` is how many reverse proxies sit in front of the app, used to find the real client IP for rate limits.
+- Create an admin with `python manage.py createsuperuser` using the same `DATABASE_URL`.
+- `seed_demo` refuses to run when `DEBUG=0`.
+- The free Render instance sleeps after about 15 minutes idle, so the first request afterwards is slow.
