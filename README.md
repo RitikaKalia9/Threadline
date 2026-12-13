@@ -285,3 +285,7 @@ Set these environment variables in Render:
 - Create an admin with `python manage.py createsuperuser` using the same `DATABASE_URL`.
 - `seed_demo` refuses to run when `DEBUG=0`.
 - The free Render instance sleeps after about 15 minutes idle, so the first request afterwards is slow.
+
+### Try it
+- Moderator demo: username `nidhi`, password `niddhi@abcd`
+- Regular user: sign up on the site with any username
