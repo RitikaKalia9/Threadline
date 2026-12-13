@@ -194,13 +194,13 @@ python manage.py shell -c "import json,urllib.request; from django.conf import s
 flowchart TD
     N["New comment saved<br/>(visible)"] --> K{"GROQ_API_KEY set?"}
     K -- no --> F["Keyword filter"]
-    K -- yes --> L["Ask Groq<br/>8 s timeout, 2 attempts"]
+    K -- yes --> L["Ask Groq<br/>8 s timeout, 3 attempts<br/>(1 s, 2 s backoff)"]
     L -- ok --> T{"not ok and<br/>confidence ≥ 0.7?"}
     L -- "error or bad output" --> LOG["print error to server log"] --> F
     F --> T
     T -- yes --> H["Hide (pending_review)<br/>+ Report in moderator queue"]
     T -- no --> V["Stays visible"]
-    F -. "nothing found while AI is down" .-> U["ai_status = unchecked<br/>retry: manage.py recheck_unchecked"]
+    F -. "nothing found while AI is down" .-> U["ai_status = unchecked<br/>retry: at server start, or<br/>manage.py recheck_unchecked"]
 ```
 
 Flags are labelled **AI flag** (Groq) or **Keyword filter** (fallback), never mixed up. Retry failed checks with
@@ -225,7 +225,10 @@ All tunable numbers are in `config/settings.py`; secrets come from `.env` (never
 | `RATE_LIMIT_USER_MAX` / `RATE_LIMIT_IP_MAX` | 5 / 15 | comments per window per account / per IP |
 | `RATE_LIMIT_WINDOW` | 60 s | length of the sliding window |
 | `AI_FLAG_THRESHOLD` | 0.7 | confidence needed before a comment is flagged |
-| `AI_TIMEOUT` | 8 s | give up on the AI check after this long |
+| `AI_TIMEOUT` | 8 s | give up on one AI attempt after this long |
+| `AI_MAX_ATTEMPTS` | 3 | tries per comment before it is marked `unchecked` |
+| `AI_BACKOFF_SECONDS` | 1 | wait before the 2nd try; doubles each time (1 s, 2 s) |
+| `AI_MAX_CONCURRENCY` | 3 | AI checks talking to the API at the same time |
 | `MAX_COMMENT_LENGTH` | 2000 | characters per comment |
 | `SSE_MAX_SECONDS` | 120 | server closes each stream; browsers reconnect and replay |
 | `GROQ_API_KEY`, `GROQ_MODEL` | empty, `openai/gpt-oss-20b` | AI provider (in `.env`) |
@@ -233,10 +236,10 @@ All tunable numbers are in `config/settings.py`; secrets come from `.env` (never
 ## Tests
 
 ```bash
-python manage.py test        # 23 tests
+python manage.py test        # 27 tests
 ```
 
-Covers nesting and pagination, rate limiting, AI flagging (keyword and mocked Groq), AI failure and fallback, removal
+Covers nesting and pagination, rate limiting, AI flagging (keyword and mocked Groq), AI failure, retries with backoff, the concurrency cap, startup re-check and fallback, removal
 and soft delete, login and sign-up rules, CSRF, forged role headers, roles and bans, votes and presence.
 
 ## Project layout
