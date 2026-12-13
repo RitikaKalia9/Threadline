@@ -253,6 +253,6 @@ with author and IP. Moderators get the same approve and remove actions inside th
   process; with several I'd use Redis.
 - **Avatars and sidebars (extra):** a coloured circle from a hash of the name; a thread list with counts; a "new thread" box.
 
-  ### Try it
+### Try it
 - Moderator demo: username `nidhi`, password `niddhi@abcd`
 - Regular user: sign up on the site with any username
