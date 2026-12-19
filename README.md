@@ -293,3 +293,16 @@ Set these environment variables in Render:
 - Create an admin with `python manage.py createsuperuser` using the same `DATABASE_URL`.
 - `seed_demo` refuses to run when `DEBUG=0`.
 - The free Render instance sleeps after about 15 minutes idle, so the first request afterwards is slow.
+
+## Future Improvements
+
+- **Authentication:** Implement email verification, password reset and CAPTCHA for stronger account security.
+- **Scalability:** Integrate Redis for shared caching, rate limiting and presence tracking across multiple server processes.
+- **Database Optimization:** Automatically prune old events and introduce configurable retention policies for deleted comments.
+- **AI Moderation:** Improve classification accuracy and reduce false positives and false negatives through continuous evaluation.
+- **Background Processing:** Introduce Celery with Redis for more reliable asynchronous AI moderation.
+- **Real-time Updates:** Explore Django Channels or a dedicated event service for scalable real-time communication.
+- **User Experience:** Add notifications for replies, mentions and moderation decisions.
+- **Analytics:** Introduce dashboards for comment activity, moderation trends and user engagement.
+- **Privacy:** Automate permanent deletion requests and implement configurable data-retention policies.
+- **Monitoring:** Add load testing, performance monitoring and centralized error logging.
