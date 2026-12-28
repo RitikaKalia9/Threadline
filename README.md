@@ -49,7 +49,7 @@ Open <http://127.0.0.1:8000> and log in:
 
 **On the live site** (<https://threadline-ynzl.onrender.com>) there are no preset demo accounts, so:
 
-- Moderator demo: username `nidhi`, password `niddhi@abcd`
+- Moderator demo login available on request
 - Regular user: sign up with any username
 
 Open a second browser (or a private window) with the other account to watch live updates. This replaces the brief's
